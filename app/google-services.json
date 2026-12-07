@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "698107174169",
+    "project_id": "smp-ai-studio",
+    "storage_bucket": "smp-ai-studio.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:698107174169:android:75218c261902762837b988",
+        "android_client_info": {
+          "package_name": "com.smp.aistudio"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "698107174169-r2o11f6v2hfkrk70jh51fd3fcq657qet.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.smp.aistudio",
+            "certificate_hash": "d50d4353ad3efebba82c5e43110bc01ee6ff79e5"
+          }
+        },
+        {
+          "client_id": "698107174169-8e31t0jgff11a5m30pti95d63m6861ig.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB0BRLs09eqlvdlirkx6X4bUe3ZL_PHADc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "698107174169-8e31t0jgff11a5m30pti95d63m6861ig.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
