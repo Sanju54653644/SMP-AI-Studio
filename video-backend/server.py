@@ -1,7 +1,16 @@
-import os, secrets, subprocess, threading, uuid, json, time
-from pathlib import Path
+import hashlib
+import hmac
+import json
+import os
+import secrets
+import subprocess
+import threading
+import time
+import uuid
 from concurrent.futures import ThreadPoolExecutor
-from fastapi import FastAPI, Header, HTTPException, Request
+from pathlib import Path
+
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -13,22 +22,71 @@ PUBLIC = os.environ["VIDEO_PUBLIC_URL"].rstrip("/")
 RUNNER = os.environ["VIDEO_RUNNER"]
 if not TOKEN or not PUBLIC.startswith("https://"):
     raise RuntimeError("Set a nonempty API key and HTTPS public URL")
+
 pool = ThreadPoolExecutor(max_workers=1)
 lock = threading.Lock()
-jobs = {}
+JOBS_FILE = ROOT / "jobs.json"
 JOB_TTL_SECONDS = int(os.environ.get("VIDEO_JOB_TTL_SECONDS", "86400"))
 MAX_JOBS = int(os.environ.get("VIDEO_MAX_JOBS", "100"))
+
+
+def load_jobs():
+    try:
+        value = json.loads(JOBS_FILE.read_text())
+        return value if isinstance(value, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+jobs = load_jobs()
+for _job, _item in jobs.items():
+    if _item.get("status") in ("queued", "running"):
+        _item.update(
+            status="failed",
+            error="Backend restarted while job was active",
+            finished_at=time.time(),
+        )
+
+
+def save_jobs_locked():
+    temporary = JOBS_FILE.with_suffix(".tmp")
+    temporary.write_text(json.dumps(jobs, separators=(",", ":")))
+    temporary.replace(JOBS_FILE)
+
 
 def cleanup_jobs_locked():
     cutoff = time.time() - JOB_TTL_SECONDS
     for job, item in list(jobs.items()):
         if item.get("status") in ("completed", "failed", "cancelled") and item.get("finished_at", 0) < cutoff:
-            output = ROOT / (job + ".mp4")
             try:
-                output.unlink(missing_ok=True)
+                (ROOT / (job + ".mp4")).unlink(missing_ok=True)
             except OSError:
                 pass
             del jobs[job]
+    save_jobs_locked()
+
+
+def media_signature(job, expires):
+    payload = f"{job}:{expires}".encode()
+    return hmac.new(TOKEN.encode(), payload, hashlib.sha256).hexdigest()
+
+
+def media_url(job):
+    expires = int(time.time()) + 86400
+    signature = media_signature(job, expires)
+    return f"{PUBLIC}/video/{job}?exp={expires}&sig={signature}"
+
+
+def valid_media_signature(job, expires, signature):
+    try:
+        expires_int = int(expires)
+    except (TypeError, ValueError):
+        return False
+    if expires_int < int(time.time()):
+        return False
+    expected = media_signature(job, expires_int)
+    return hmac.compare_digest(signature or "", expected)
+
 
 class VideoRequest(BaseModel):
     prompt: str = Field(min_length=1, max_length=8000)
@@ -41,54 +99,90 @@ class VideoRequest(BaseModel):
     background_music: bool = False
     subtitles: bool = False
 
+
 def auth(value):
     if not secrets.compare_digest(value or "", "Bearer " + TOKEN):
-        raise HTTPException(401)
+        raise HTTPException(401, "Invalid video API token")
+
 
 def run(job, data):
     with lock:
+        if job not in jobs:
+            return
         jobs[job]["status"] = "running"
+        save_jobs_locked()
     try:
         output = ROOT / (job + ".mp4")
-        subprocess.run([RUNNER, str(output)], input=data.model_dump_json(),
-                       text=True, check=True, timeout=1800)
+        subprocess.run(
+            [RUNNER, str(output)],
+            input=data.model_dump_json(),
+            text=True,
+            check=True,
+            timeout=1800,
+        )
         if not output.is_file() or output.stat().st_size == 0:
             raise RuntimeError("Runner did not produce MP4")
         with lock:
-            jobs[job].update(status="completed", progress=100, finished_at=time.time(),
-                             video_url=PUBLIC + "/video/" + job)
-    except Exception:
+            jobs[job].update(
+                status="completed",
+                progress=100,
+                finished_at=time.time(),
+                video_url=media_url(job),
+            )
+            save_jobs_locked()
+    except Exception as exc:
         with lock:
-            jobs[job].update(status="failed", finished_at=time.time())
+            jobs[job].update(
+                status="failed",
+                error=str(exc)[:500],
+                finished_at=time.time(),
+            )
+            save_jobs_locked()
+
 
 @app.post("/generate")
 def generate(data: VideoRequest, authorization: str | None = Header(None)):
     auth(authorization)
-    if data.model not in ("Default", "Wan 2.2", "LTX-Video") or data.aspect_ratio not in ("9:16","16:9","1:1"):
+    if data.model not in ("Default", "Wan 2.2", "LTX-Video") or data.aspect_ratio not in ("9:16", "16:9", "1:1"):
         raise HTTPException(400, "Unsupported model or aspect ratio")
-    unsupported = data.quality != "720p" or data.image_base64 is not None or data.narration or data.background_music or data.subtitles
+    unsupported = (
+        data.quality != "720p"
+        or data.image_base64 is not None
+        or data.narration
+        or data.background_music
+        or data.subtitles
+    )
     if unsupported:
-        raise HTTPException(400, "Current backend supports text-to-video at 720p only; image, voice, music and subtitles are not deployed")
+        raise HTTPException(
+            400,
+            "Current backend supports text-to-video at 720p only; image, voice, music and subtitles are not deployed",
+        )
     with lock:
         cleanup_jobs_locked()
-        if len(jobs) >= MAX_JOBS or sum(j["status"] in ("queued","running") for j in jobs.values()) >= 3:
+        active = sum(item.get("status") in ("queued", "running") for item in jobs.values())
+        if len(jobs) >= MAX_JOBS or active >= 3:
             raise HTTPException(429, "Job capacity reached")
         job = uuid.uuid4().hex
-        jobs[job] = {"status":"queued", "progress":0}
+        jobs[job] = {"status": "queued", "progress": 0, "created_at": time.time()}
+        save_jobs_locked()
     pool.submit(run, job, data)
-    return {"status":"queued","status_url":PUBLIC+"/status/"+job}
+    return {"status": "queued", "status_url": PUBLIC + "/status/" + job}
+
 
 @app.get("/status/{job}")
 def status(job: str, authorization: str | None = Header(None)):
     auth(authorization)
     with lock:
         if job not in jobs:
-            raise HTTPException(404)
+            raise HTTPException(404, "Unknown video job")
         return dict(jobs[job])
 
+
 @app.get("/video/{job}")
-def video(job: str):
+def video(job: str, exp: str | None = None, sig: str | None = None):
+    if not valid_media_signature(job, exp, sig):
+        raise HTTPException(401, "Expired or invalid media URL")
     with lock:
-        if job not in jobs or jobs[job]["status"] != "completed":
-            raise HTTPException(404)
+        if job not in jobs or jobs[job].get("status") != "completed":
+            raise HTTPException(404, "Video not available")
     return FileResponse(ROOT / (job + ".mp4"), media_type="video/mp4")

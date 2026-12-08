@@ -14,7 +14,7 @@ GitHub Actions remains **manual only** (`workflow_dispatch`). It builds and uplo
 
 ## Current app features
 
-The app includes configurable HTTPS AI providers, encrypted API-key storage, OpenAI-compatible chat with optional SSE streaming, Anthropic Messages requests, retries and an explicitly configured backup provider, Markdown rendering, image/PDF/text attachments, speech recognition input, text-to-speech, encrypted local chat history/archives/memory, prompt-plugin ZIP import, Google Sign-In/Firebase account namespaces, password-encrypted export/import, and encrypted Google Drive app-data synchronization.
+The app includes configurable HTTPS AI providers, encrypted API-key storage, OpenAI-compatible chat with optional SSE streaming, Anthropic Messages requests, retries and an explicitly configured backup provider, Markdown rendering, image/PDF/text attachments, speech recognition input, text-to-speech, encrypted local chat history/archives/memory, safe prompt-plugin ZIP import, direct public GitHub plugin download/search/update/remove, Google Sign-In/Firebase account namespaces, password-encrypted export/import, and encrypted Google Drive app-data synchronization.
 
 Video tools support prompt authoring and an external HTTPS video backend contract. The checked-in backend currently supports **text-to-video at 720p only** using Wan/LTX pipelines on a CUDA host. Image-to-video, narration, music, subtitles and 1080p/4K are rejected clearly until their real pipelines are deployed; they are not faked or silently accepted.
 
@@ -24,13 +24,17 @@ Register `com.smp.aistudio` and every debug/release signing SHA-1/SHA-256 finger
 
 ## Video backend requirements
 
-`video-backend/` is a separate FastAPI service. Deployment requires Linux, Python dependencies, a compatible NVIDIA CUDA GPU, Wan/LTX model weights and licenses, FFmpeg/imageio support, `VIDEO_API_KEY`, `VIDEO_PUBLIC_URL` (HTTPS), and `VIDEO_RUNNER`. Jobs are process-local and output retention is controlled by `VIDEO_JOB_TTL_SECONDS`; production deployments still need a persistent queue, authenticated media URLs and an HTTPS reverse proxy.
+`video-backend/` is a separate FastAPI service. Deployment requires Linux, Python dependencies, a compatible NVIDIA CUDA GPU, Wan/LTX model weights and licenses, FFmpeg/imageio support, `VIDEO_API_KEY`, `VIDEO_PUBLIC_URL` (HTTPS), and `VIDEO_RUNNER`. Job metadata is persisted in `VIDEO_OUTPUT_DIR/jobs.json`; active jobs are marked failed after a backend restart rather than falsely reported as running. Completed media is served through a 24-hour HMAC-signed URL and output retention is controlled by `VIDEO_JOB_TTL_SECONDS`. A production deployment still needs a durable worker queue and HTTPS reverse proxy.
 
 Run the backend syntax check with:
 
 ```bash
 python3 -m py_compile video-backend/server.py video-backend/runner.py
 ```
+
+## Plugin safety
+
+GitHub installation downloads a public `main.zip`, enforces archive/manifest size limits, accepts only a prompt `plugin.json`, records source/version/SHA-256 metadata, and never executes plugin code. Search uses the unauthenticated public GitHub API and is subject to GitHub rate limits. ZIP path traversal and duplicate manifests are rejected.
 
 ## Privacy and limitations
 
