@@ -22,6 +22,14 @@
           }
         },
         {
+          "client_id": "698107174169-urvcsgfgvogibsojpj8qm0849q784ngv.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.smp.aistudio",
+            "certificate_hash": "98610e963ca51062a611ee11532267b8db703372"
+          }
+        },
+        {
           "client_id": "698107174169-8e31t0jgff11a5m30pti95d63m6861ig.apps.googleusercontent.com",
           "client_type": 3
         }
