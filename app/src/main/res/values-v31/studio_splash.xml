@@ -1,7 +1,7 @@
 <resources>
 <style name="StudioStartup" parent="android:style/Theme.Material.NoActionBar">
 <item name="android:windowSplashScreenBackground">#101827</item>
-<item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_studio</item>
+<item name="android:windowSplashScreenAnimatedIcon">@drawable/studio_splash_animated</item>
 <item name="android:windowSplashScreenAnimationDuration">220</item>
 </style>
 </resources>
