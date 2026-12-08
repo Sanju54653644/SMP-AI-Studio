@@ -165,6 +165,12 @@ def run(job, data):
             Path(str(output) + ".tmp").unlink(missing_ok=True)
 
 
+@app.get("/capabilities")
+def capabilities(authorization: str | None = Header(None)):
+    auth(authorization)
+    return {"text_to_video": True, "image_to_video": os.environ.get("VIDEO_ENABLE_I2V") == "1", "image_models": ["Default", "Wan 2.2"] if os.environ.get("VIDEO_ENABLE_I2V") == "1" else [], "qualities": ["720p"], "narration": False, "background_music": False, "subtitles": False}
+
+
 @app.post("/generate")
 def generate(data: VideoRequest, authorization: str | None = Header(None)):
     auth(authorization)
@@ -172,7 +178,7 @@ def generate(data: VideoRequest, authorization: str | None = Header(None)):
         raise HTTPException(400, "Unsupported model or aspect ratio")
     unsupported = (
         data.quality != "720p"
-        or data.image_base64 is not None
+        or (data.image_base64 is not None and (os.environ.get("VIDEO_ENABLE_I2V") != "1" or data.model == "LTX-Video" or data.image_mime not in ("image/jpeg", "image/png", "image/webp")))
         or data.narration
         or data.background_music
         or data.subtitles
@@ -180,7 +186,7 @@ def generate(data: VideoRequest, authorization: str | None = Header(None)):
     if unsupported:
         raise HTTPException(
             400,
-            "Current backend supports text-to-video at 720p only; image, voice, music and subtitles are not deployed",
+            "Unsupported request: image-to-video requires enabled Wan I2V and JPEG/PNG/WebP; only 720p without audio or subtitles is supported",
         )
     with lock:
         cleanup_jobs_locked()
