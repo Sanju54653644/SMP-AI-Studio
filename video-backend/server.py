@@ -119,7 +119,25 @@ def run(job, data):
             processes[job] = proc
             jobs[job]["status"] = "running"
             save_jobs_locked()
-        proc.communicate(input=data.model_dump_json(), timeout=1800)
+        progress_file = Path(str(output) + ".progress")
+        deadline = time.monotonic() + 1800
+        payload = data.model_dump_json()
+        while True:
+            try:
+                proc.communicate(input=payload, timeout=2)
+                break
+            except subprocess.TimeoutExpired:
+                payload = None
+                if time.monotonic() >= deadline:
+                    raise
+                try:
+                    progress = max(0, min(95, int(progress_file.read_text())))
+                except (OSError, ValueError):
+                    continue
+                with lock:
+                    if jobs[job]["status"] == "running" and progress > jobs[job].get("progress", 0):
+                        jobs[job]["progress"] = progress
+                        save_jobs_locked()
         with lock:
             if jobs[job]["status"] == "cancelling":
                 jobs[job].update(status="cancelled", finished_at=time.time())
@@ -143,6 +161,8 @@ def run(job, data):
     finally:
         with lock:
             processes.pop(job, None)
+            Path(str(output) + ".progress").unlink(missing_ok=True)
+            Path(str(output) + ".tmp").unlink(missing_ok=True)
 
 
 @app.post("/generate")
