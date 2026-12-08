@@ -40,7 +40,7 @@ def load_jobs():
 
 jobs = load_jobs()
 for _job, _item in jobs.items():
-    if _item.get("status") in ("queued", "running"):
+    if _item.get("status") in ("queued", "running", "cancelling"):
         _item.update(
             status="failed",
             error="Backend restarted while job was active",
@@ -105,39 +105,44 @@ def auth(value):
         raise HTTPException(401, "Invalid video API token")
 
 
+processes = {}
+
+
 def run(job, data):
-    with lock:
-        if job not in jobs or jobs[job].get("status") != "queued":
-            return
-        jobs[job]["status"] = "running"
-        save_jobs_locked()
+    output = ROOT / (job + ".mp4")
+    proc = None
     try:
-        output = ROOT / (job + ".mp4")
-        subprocess.run(
-            [RUNNER, str(output)],
-            input=data.model_dump_json(),
-            text=True,
-            check=True,
-            timeout=1800,
-        )
-        if not output.is_file() or output.stat().st_size == 0:
-            raise RuntimeError("Runner did not produce MP4")
         with lock:
-            jobs[job].update(
-                status="completed",
-                progress=100,
-                finished_at=time.time(),
-                video_url=media_url(job),
-            )
+            if jobs.get(job, {}).get("status") != "queued":
+                return
+            proc = subprocess.Popen([RUNNER, str(output)], stdin=subprocess.PIPE, text=True)
+            processes[job] = proc
+            jobs[job]["status"] = "running"
             save_jobs_locked()
-    except Exception as exc:
+        proc.communicate(input=data.model_dump_json(), timeout=1800)
         with lock:
-            jobs[job].update(
-                status="failed",
-                error=str(exc)[:500],
-                finished_at=time.time(),
-            )
+            if jobs[job]["status"] == "cancelling":
+                jobs[job].update(status="cancelled", finished_at=time.time())
+                output.unlink(missing_ok=True)
+            elif proc.returncode != 0 or not output.is_file() or output.stat().st_size == 0:
+                raise RuntimeError("Video runner failed")
+            else:
+                jobs[job].update(status="completed", progress=100, finished_at=time.time(), video_url=media_url(job))
             save_jobs_locked()
+    except Exception:
+        if proc is not None and proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        with lock:
+            cancelled = jobs[job].get("status") == "cancelling"
+            jobs[job].update(status="cancelled" if cancelled else "failed", finished_at=time.time())
+            if not cancelled:
+                jobs[job]["error"] = "Video runner failed or timed out"
+            output.unlink(missing_ok=True)
+            save_jobs_locked()
+    finally:
+        with lock:
+            processes.pop(job, None)
 
 
 @app.post("/generate")
@@ -159,7 +164,7 @@ def generate(data: VideoRequest, authorization: str | None = Header(None)):
         )
     with lock:
         cleanup_jobs_locked()
-        active = sum(item.get("status") in ("queued", "running") for item in jobs.values())
+        active = sum(item.get("status") in ("queued", "running", "cancelling") for item in jobs.values())
         if len(jobs) >= MAX_JOBS or active >= 3:
             raise HTTPException(429, "Job capacity reached")
         job = uuid.uuid4().hex
@@ -187,8 +192,16 @@ def cancel(job: str, authorization: str | None = Header(None)):
     with lock:
         if job not in jobs:
             raise HTTPException(404, "Unknown video job")
+        if jobs[job].get("status") == "running":
+            proc = processes.get(job)
+            if proc is None:
+                raise HTTPException(409, "Worker unavailable")
+            jobs[job]["status"] = "cancelling"
+            proc.kill()
+            save_jobs_locked()
+            return {"status": "cancelling"}
         if jobs[job].get("status") != "queued":
-            raise HTTPException(409, "Only queued jobs can be cancelled")
+            raise HTTPException(409, "Job is not cancellable")
         jobs[job].update(status="cancelled", finished_at=time.time())
         save_jobs_locked()
         return {"status": "cancelled"}
