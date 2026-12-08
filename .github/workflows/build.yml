@@ -24,8 +24,23 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Restore signing key
+        env:
+          B64: ${{ secrets.KEYSTORE_B64 }}
+          PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$B64" ] && [ -z "$PASS" ]; then echo "::warning::No stable signing key configured"; exit 0; fi
+          test -n "$B64" && test -n "$PASS"
+          umask 077
+          printf '%s' "$B64" | base64 -d > "$RUNNER_TEMP/smp.keystore"
+          echo "SMP_KEYSTORE=$RUNNER_TEMP/smp.keystore" >> "$GITHUB_ENV"
+          echo "SMP_KEYSTORE_PASSWORD=$PASS" >> "$GITHUB_ENV"
+
       - name: Build APK
         run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Show signing fingerprints
+        run: '"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs app/build/outputs/apk/debug/*.apk'
 
       - uses: actions/upload-artifact@v4
         with:
