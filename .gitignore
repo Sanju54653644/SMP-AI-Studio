@@ -1,0 +1,12 @@
+.gradle/
+**/build/
+local.properties
+*.iml
+.idea/
+video-backend/__pycache__/
+video-backend/.venv/
+video-backend/outputs/
+*.apk
+*.aab
+*.jks
+*.keystore

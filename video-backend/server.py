@@ -1,4 +1,4 @@
-import os, secrets, subprocess, threading, uuid, json
+import os, secrets, subprocess, threading, uuid, json, time
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from fastapi import FastAPI, Header, HTTPException, Request
@@ -16,6 +16,19 @@ if not TOKEN or not PUBLIC.startswith("https://"):
 pool = ThreadPoolExecutor(max_workers=1)
 lock = threading.Lock()
 jobs = {}
+JOB_TTL_SECONDS = int(os.environ.get("VIDEO_JOB_TTL_SECONDS", "86400"))
+MAX_JOBS = int(os.environ.get("VIDEO_MAX_JOBS", "100"))
+
+def cleanup_jobs_locked():
+    cutoff = time.time() - JOB_TTL_SECONDS
+    for job, item in list(jobs.items()):
+        if item.get("status") in ("completed", "failed", "cancelled") and item.get("finished_at", 0) < cutoff:
+            output = ROOT / (job + ".mp4")
+            try:
+                output.unlink(missing_ok=True)
+            except OSError:
+                pass
+            del jobs[job]
 
 class VideoRequest(BaseModel):
     prompt: str = Field(min_length=1, max_length=8000)
@@ -42,19 +55,23 @@ def run(job, data):
         if not output.is_file() or output.stat().st_size == 0:
             raise RuntimeError("Runner did not produce MP4")
         with lock:
-            jobs[job].update(status="completed", progress=100,
+            jobs[job].update(status="completed", progress=100, finished_at=time.time(),
                              video_url=PUBLIC + "/video/" + job)
     except Exception:
         with lock:
-            jobs[job]["status"] = "failed"
+            jobs[job].update(status="failed", finished_at=time.time())
 
 @app.post("/generate")
 def generate(data: VideoRequest, authorization: str | None = Header(None)):
     auth(authorization)
-    if data.model not in ("Default", "Wan 2.2", "LTX-Video") or data.aspect_ratio not in ("9:16","16:9","1:1") or data.quality not in ("720p","1080p","4K"):
-        raise HTTPException(400, "Unsupported options")
+    if data.model not in ("Default", "Wan 2.2", "LTX-Video") or data.aspect_ratio not in ("9:16","16:9","1:1"):
+        raise HTTPException(400, "Unsupported model or aspect ratio")
+    unsupported = data.quality != "720p" or data.image_base64 is not None or data.narration or data.background_music or data.subtitles
+    if unsupported:
+        raise HTTPException(400, "Current backend supports text-to-video at 720p only; image, voice, music and subtitles are not deployed")
     with lock:
-        if len(jobs) >= 100 or sum(j["status"] in ("queued","running") for j in jobs.values()) >= 3:
+        cleanup_jobs_locked()
+        if len(jobs) >= MAX_JOBS or sum(j["status"] in ("queued","running") for j in jobs.values()) >= 3:
             raise HTTPException(429, "Job capacity reached")
         job = uuid.uuid4().hex
         jobs[job] = {"status":"queued", "progress":0}

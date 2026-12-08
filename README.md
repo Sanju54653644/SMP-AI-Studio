@@ -1,11 +1,39 @@
 # SMP AI Studio
-Native Android Java starter app. Android 8+. Owner: Sanjoy TechX.
-## Build
-Upload all files (including .github) to a GitHub repository. Actions > Build Android APK > Run workflow. Download the artifact and extract app-debug.apk. Alternatively use Android Studio with JDK 17, SDK 35 and Gradle 8.9.
-## Usage
-Open API Settings, select provider, enter your own API key, HTTPS base URL and exact model ID. Fetch models where supported. Cloudflare requires replacing ACCOUNT_ID. Custom supports OpenAI-compatible endpoints. Claude uses native Messages API. Provider compatibility and billing depend on your account. Keys are encrypted using Android Keystore; chat history is local and not encrypted. Messages are sent to the selected provider. New chat clears local history.
-## Scope
-Text chat, model fetch, provider switching, theme, local history, copy and error handling. No streaming, automatic fallback, image/PDF, voice or token dashboard yet. Not compiled or live API tested in the authoring environment.
 
-## v2.0
-Studio tools: choose image/PDF (5 MB maximum), speech recognition, read last reply, reported token usage, opt-in backup provider, and SSE streaming toggle. Configure backup credentials and model separately in API Settings before selecting backup. Backup sends text chat to the chosen second provider; attachments are not forwarded automatically. Image/PDF require a compatible model and endpoint; PDF uses file content blocks (OpenAI-style or Anthropic). Attachments are not retained in history. Streaming is OpenAI-compatible text only; Claude and attachments use non-streaming requests. Token counts include only usage returned by providers; streaming providers may omit usage. Speech recognition and TTS depend on installed Android services. No live API or Android build verification performed.
+Native Android Java AI workspace for Android 8.0+ (`minSdk 26`), package `com.smp.aistudio`. Owner: Sanjoy TechX.
+
+## Build
+
+The repository includes a pinned Gradle 8.9 wrapper. Use JDK 17 and Android SDK platform/build-tools 35:
+
+```bash
+./gradlew :app:assembleDebug
+```
+
+GitHub Actions remains **manual only** (`workflow_dispatch`). It builds and uploads a debug APK; it does not run on push or pull requests and no release signing key is stored in the repository.
+
+## Current app features
+
+The app includes configurable HTTPS AI providers, encrypted API-key storage, OpenAI-compatible chat with optional SSE streaming, Anthropic Messages requests, retries and an explicitly configured backup provider, Markdown rendering, image/PDF/text attachments, speech recognition input, text-to-speech, encrypted local chat history/archives/memory, prompt-plugin ZIP import, Google Sign-In/Firebase account namespaces, password-encrypted export/import, and encrypted Google Drive app-data synchronization.
+
+Video tools support prompt authoring and an external HTTPS video backend contract. The checked-in backend currently supports **text-to-video at 720p only** using Wan/LTX pipelines on a CUDA host. Image-to-video, narration, music, subtitles and 1080p/4K are rejected clearly until their real pipelines are deployed; they are not faked or silently accepted.
+
+## Google/Firebase setup
+
+Register `com.smp.aistudio` and every debug/release signing SHA-1/SHA-256 fingerprint in Firebase Authentication and the Google OAuth configuration. Enable the Google provider and use the generated web client ID in `google-services.json`. Error 10 almost always means a package/signing-fingerprint/OAuth-client mismatch. The repository configuration is not proof that the Firebase Console is correctly configured.
+
+## Video backend requirements
+
+`video-backend/` is a separate FastAPI service. Deployment requires Linux, Python dependencies, a compatible NVIDIA CUDA GPU, Wan/LTX model weights and licenses, FFmpeg/imageio support, `VIDEO_API_KEY`, `VIDEO_PUBLIC_URL` (HTTPS), and `VIDEO_RUNNER`. Jobs are process-local and output retention is controlled by `VIDEO_JOB_TTL_SECONDS`; production deployments still need a persistent queue, authenticated media URLs and an HTTPS reverse proxy.
+
+Run the backend syntax check with:
+
+```bash
+python3 -m py_compile video-backend/server.py video-backend/runner.py
+```
+
+## Privacy and limitations
+
+Chat history, archives, memory, API keys, attachments and video history are encrypted at rest with Android Keystore-backed AES-GCM. Password exports use PBKDF2-HMAC-SHA256 plus AES-GCM. Cleartext HTTP is disabled. Screenshots and system screen sharing are intentionally permitted by the current window policy; the app does not implement its own MediaProjection recording service. Copy/share actions can intentionally send selected content outside the app.
+
+No provider credentials, Firebase Console access, CUDA GPU, model weights, Android emulator/device, or release signing key are included. Therefore live provider calls, Google OAuth/Drive flows, GPU inference, Android 8–16 runtime behavior and release APK signing must be verified in the owner's environment before production claims.
