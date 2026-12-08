@@ -26,6 +26,10 @@ Register `com.smp.aistudio` and every debug/release signing SHA-1/SHA-256 finger
 
 Set GitHub Actions secrets `KEYSTORE_B64` (base64 keystore, alias `smp`) and `KEYSTORE_PASSWORD`. Register printed SHA-1 and SHA-256 in Firebase and replace `app/google-services.json`. Never commit the keystore. Export local data before changing signing keys.
 
+## GitHub accounts
+
+Open Studio tools > GitHub accounts. Create a GitHub OAuth app, enable Device Flow and enter its Client ID. No client secret is needed. Select public_repo or repo scope; the latter grants broad private repository access. Tokens are encrypted per app account. Supports 50 recent repositories, 100 branches and UTF-8 files up to 100 KB; workflow editing is disabled. Commits require confirmation and the current file SHA. Disconnect removes local credentials; revoke authorization in GitHub Settings > Applications. Live OAuth and Android tests remain required.
+
 ## Video backend requirements
 
 `video-backend/` is a separate FastAPI service. Deployment requires Linux, Python dependencies, a compatible NVIDIA CUDA GPU, Wan/LTX model weights and licenses, FFmpeg/imageio support, `VIDEO_API_KEY`, `VIDEO_PUBLIC_URL` (HTTPS), and `VIDEO_RUNNER`. Job metadata is persisted in `VIDEO_OUTPUT_DIR/jobs.json`; active jobs are marked failed after a backend restart rather than falsely reported as running. Completed media is served through a 24-hour HMAC-signed URL and output retention is controlled by `VIDEO_JOB_TTL_SECONDS`. A production deployment still needs a durable worker queue and HTTPS reverse proxy.
