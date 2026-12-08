@@ -1,0 +1,10 @@
+fastapi>=0.115,<1
+uvicorn>=0.34,<1
+torch>=2.5
+diffusers>=0.35,<1
+transformers>=4.49,<5
+accelerate>=1.2
+sentencepiece
+protobuf
+imageio[ffmpeg]
+ftfy
