@@ -16,11 +16,15 @@ GitHub Actions remains **manual only** (`workflow_dispatch`). It builds and uplo
 
 The app includes configurable HTTPS AI providers, encrypted API-key storage, OpenAI-compatible chat with optional SSE streaming, Anthropic Messages requests, retries and an explicitly configured backup provider, Markdown rendering, image/PDF/text attachments, speech recognition input, text-to-speech, encrypted local chat history/archives/memory, safe prompt-plugin ZIP import, direct public GitHub plugin download/search/update/remove, Google Sign-In/Firebase account namespaces, password-encrypted export/import, and encrypted Google Drive app-data synchronization.
 
-Video tools support prompt authoring and an external HTTPS video backend contract. The checked-in backend currently supports **text-to-video at 720p only** using Wan/LTX pipelines on a CUDA host. Image-to-video, narration, music, subtitles and 1080p/4K are rejected clearly until their real pipelines are deployed; they are not faked or silently accepted.
+Video tools support prompt authoring and an external HTTPS video backend contract. The checked-in backend currently supports **text-to-video at 720p** using Wan/LTX pipelines on a CUDA host. Wan image-to-video is opt-in via `VIDEO_ENABLE_I2V=1` and requires GPU validation. Narration, music, subtitles and 1080p/4K remain unsupported; they are not faked or silently accepted.
 
 ## Google/Firebase setup
 
 Register `com.smp.aistudio` and every debug/release signing SHA-1/SHA-256 fingerprint in Firebase Authentication and the Google OAuth configuration. Enable the Google provider and use the generated web client ID in `google-services.json`. Error 10 almost always means a package/signing-fingerprint/OAuth-client mismatch. The repository configuration is not proof that the Firebase Console is correctly configured.
+
+### Stable CI signing
+
+Set GitHub Actions secrets `KEYSTORE_B64` (base64 keystore, alias `smp`) and `KEYSTORE_PASSWORD`. Register printed SHA-1 and SHA-256 in Firebase and replace `app/google-services.json`. Never commit the keystore. Export local data before changing signing keys.
 
 ## Video backend requirements
 
@@ -34,7 +38,7 @@ python3 -m py_compile video-backend/server.py video-backend/runner.py
 
 ## Plugin safety
 
-GitHub installation downloads a public `main.zip`, enforces archive/manifest size limits, accepts only a prompt `plugin.json`, records source/version/SHA-256 metadata, and never executes plugin code. Search uses the unauthenticated public GitHub API and is subject to GitHub rate limits. ZIP path traversal and duplicate manifests are rejected.
+GitHub installation downloads a public default-branch ZIP, enforces archive/manifest size limits, accepts only a prompt `plugin.json`, records source/version/SHA-256 metadata, and never executes plugin code. Search uses the unauthenticated public GitHub API and is subject to GitHub rate limits. ZIP path traversal and duplicate manifests are rejected.
 
 ## Privacy and limitations
 
