@@ -8,3 +8,4 @@ sentencepiece
 protobuf
 imageio[ffmpeg]
 ftfy
+pillow
