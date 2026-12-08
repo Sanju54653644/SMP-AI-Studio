@@ -1,6 +1,10 @@
 plugins { id 'com.android.application'; id 'com.google.gms.google-services' }
 android { namespace 'com.smp.aistudio'; compileSdk 35
  defaultConfig { applicationId 'com.smp.aistudio'; minSdk 26; targetSdk 35; versionCode 3; versionName '3.0' }
+ signingConfigs { debug {
+  def ks = System.getenv('SMP_KEYSTORE')
+  if (ks) { storeFile file(ks); storePassword System.getenv('SMP_KEYSTORE_PASSWORD'); keyAlias 'smp'; keyPassword System.getenv('SMP_KEYSTORE_PASSWORD') }
+ } }
 }
 
 dependencies { implementation 'io.noties.markwon:core:4.6.2'; implementation 'io.noties.markwon:ext-tables:4.6.2'; implementation 'io.noties.markwon:ext-strikethrough:4.6.2' }
