@@ -107,7 +107,7 @@ def auth(value):
 
 def run(job, data):
     with lock:
-        if job not in jobs:
+        if job not in jobs or jobs[job].get("status") != "queued":
             return
         jobs[job]["status"] = "running"
         save_jobs_locked()
@@ -175,7 +175,23 @@ def status(job: str, authorization: str | None = Header(None)):
     with lock:
         if job not in jobs:
             raise HTTPException(404, "Unknown video job")
-        return dict(jobs[job])
+        result = dict(jobs[job])
+        if result.get("status") == "completed":
+            result["video_url"] = media_url(job)
+        return result
+
+
+@app.post("/cancel/{job}")
+def cancel(job: str, authorization: str | None = Header(None)):
+    auth(authorization)
+    with lock:
+        if job not in jobs:
+            raise HTTPException(404, "Unknown video job")
+        if jobs[job].get("status") != "queued":
+            raise HTTPException(409, "Only queued jobs can be cancelled")
+        jobs[job].update(status="cancelled", finished_at=time.time())
+        save_jobs_locked()
+        return {"status": "cancelled"}
 
 
 @app.get("/video/{job}")
