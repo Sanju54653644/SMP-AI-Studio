@@ -42,6 +42,21 @@ jobs:
       - name: Show signing fingerprints
         run: '"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs app/build/outputs/apk/debug/*.apk'
 
+      - name: Check Firebase Android signing configuration
+        run: |
+          python3 - <<'PY'
+          import json, subprocess, glob, os, re
+          apk = glob.glob('app/build/outputs/apk/debug/*.apk')[0]
+          cert = subprocess.check_output([os.environ['ANDROID_HOME']+'/build-tools/35.0.0/apksigner','verify','--print-certs',apk],text=True)
+          hashes = set(re.findall(r'SHA-1 digest: ([a-fA-F0-9]+)',cert.lower().replace('sha-1 digest','SHA-1 digest')))
+          cfg = json.load(open('app/google-services.json'))
+          registered = {o.get('android_info',{}).get('certificate_hash','').lower() for c in cfg.get('client',[]) if c.get('client_info',{}).get('android_client_info',{}).get('package_name') == 'com.smp.aistudio' for o in c.get('oauth_client',[]) if o.get('client_type') == 1}
+          if not hashes.intersection(registered):
+              print('::warning::APK signing SHA-1 does not match Firebase Android OAuth configuration. Google Sign-In may fail with error 10.')
+          else:
+              print('Firebase Android OAuth SHA-1 matches APK signing certificate.')
+          PY
+
       - uses: actions/upload-artifact@v4
         with:
           name: SMP-AI-Studio-APK
