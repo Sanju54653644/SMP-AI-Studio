@@ -1,1 +1,1 @@
-<resources><style name="StudioStartup" parent="android:style/Theme.Material.NoActionBar"><item name="android:windowBackground">#101827</item></style></resources>
+<resources><style name="StudioStartup" parent="android:style/Theme.Material.NoActionBar"><item name="android:windowBackground">@drawable/studio_splash_legacy</item></style></resources>
